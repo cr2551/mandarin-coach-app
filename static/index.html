@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mandarin pronunciation coach (test)</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #f6f7f9; color: #1f2937; margin: 0; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { margin: 0 0 4px; font-size: 1.5rem; } h1 small { font-weight: 400; color: #6b7280; font-size: .9rem; }
+  h2 { font-size: 1.05rem; margin: 24px 0 6px; }
+  .note { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 8px 12px; font-size: .9rem; }
+  label { display: block; margin: 16px 0 4px; font-weight: 600; font-size: .9rem; }
+  #text { width: 100%; box-sizing: border-box; font-size: 1.4rem; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; }
+  .presets button { margin: 6px 6px 0 0; padding: 4px 10px; border: 1px solid #cbd5e1; background: #fff; border-radius: 999px; cursor: pointer; }
+  #mic { display: block; width: 100%; margin-top: 20px; padding: 18px; font-size: 1.1rem; border: 0; border-radius: 12px;
+         color: #fff; background: #2563eb; cursor: pointer; }
+  #mic.recording { background: #dc2626; animation: pulse 1.2s infinite; }
+  #mic.processing { background: #6b7280; cursor: wait; }
+  @keyframes pulse { 50% { opacity: .75; } }
+  .meter { height: 8px; background: #e5e7eb; border-radius: 4px; margin-top: 10px; overflow: hidden; }
+  #level { height: 100%; width: 0; background: #22c55e; }
+  #status { margin-top: 8px; min-height: 1.4em; color: #374151; } #status.err { color: #b91c1c; } #status.rec { color: #b91c1c; font-weight: 600; }
+  .cards { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+  .card { min-width: 56px; text-align: center; padding: 6px 8px; border-radius: 10px; background: #fff; border: 2px solid #e5e7eb; }
+  .card .ch { font-size: 1.8rem; } .card .py { font-size: .85rem; color: #4b5563; font-family: ui-monospace, monospace; }
+  .card.ok { background: #dcfce7; border-color: #86efac; }
+  .card.tone { background: #ffedd5; border-color: #fdba74; }
+  .card.sound { background: #fee2e2; border-color: #fca5a5; }
+  .card.missing { background: #e5e7eb; border-color: #9ca3af; }
+  .mono { font-family: ui-monospace, monospace; font-size: 1.1rem; } .muted { color: #6b7280; font-size: .85rem; }
+  .sum { margin: 0 0 6px; } canvas { width: 100%; max-width: 700px; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; }
+  details { margin-top: 12px; font-size: .9rem; }
+  .legend span { padding: 1px 8px; border-radius: 6px; margin-right: 6px; font-size: .8rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Mandarin pronunciation coach <small>test build</small></h1>
+  <p class="note">Experimental. The model was trained only on native, studio-quality speech and has <b>not</b> been validated on
+     learner speech yet, so treat its verdicts as hypotheses to check, not as ground truth.</p>
+
+  <label for="text">Sentence you will read (Chinese characters; leave empty to just see what the model hears)</label>
+  <input id="text" value="我喜欢听音乐" lang="zh" autocomplete="off">
+  <div class="presets">
+    <button data-sentence="妈麻马骂吗">妈麻马骂吗 (all 5 tones)</button>
+    <button data-sentence="我喜欢听音乐">我喜欢听音乐</button>
+    <button data-sentence="今天天气很好">今天天气很好</button>
+    <button data-sentence="你好吗">你好吗</button>
+  </div>
+  <label>Expected pronunciation <span class="muted">(tone digits: 1 high-flat, 2 rising, 3 dipping, 4 falling, 5 neutral; tone sandhi already applied)</span></label>
+  <div id="expected" class="cards"></div>
+
+  <button id="mic" class="idle">🎤  Click to start recording</button>
+  <div class="meter"><div id="level"></div></div>
+  <div id="status"></div>
+
+  <details>
+    <summary>Options and your last recording</summary>
+    <label style="font-weight:400"><input type="checkbox" id="proc"> Use the browser's noise suppression / echo cancellation / auto-gain
+      (off by default; applies to the next recording)</label>
+    <div id="rec-info" hidden style="margin-top:8px">
+      <audio id="player" controls></audio><br>
+      <a id="download" download="recording.wav">Download this recording (WAV)</a>
+      <span class="muted"> — useful for building a small learner test set.</span>
+    </div>
+  </details>
+
+  <div class="legend" style="margin-top:20px"><b>Colours:</b>
+    <span style="background:#dcfce7">correct</span><span style="background:#ffedd5">wrong tone</span>
+    <span style="background:#fee2e2">wrong sound</span><span style="background:#e5e7eb">not heard</span></div>
+  <div id="result"></div>
+</main>
+<script src="/wav.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+# Model weights (copy head.pt in locally; see README)
+*.pt
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Assistant handoff notes
+CLAUDE.md
+.claude/
