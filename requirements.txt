@@ -7,3 +7,4 @@ torch
 transformers
 pypinyin
 pyworld
+sherpa-onnx

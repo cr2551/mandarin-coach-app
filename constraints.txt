@@ -1,0 +1,13 @@
+# Versions the app was developed and tested with (used by the Dockerfile via `pip install -c`).
+# requirements.txt stays unpinned for local installs; this file makes the image build reproducible.
+fastapi==0.165.0
+starlette==1.10.0
+uvicorn==0.54.0
+numpy==2.5.5
+scipy==1.18.1
+soundfile==0.14.0
+torch==2.15.0
+transformers==5.24.1
+pypinyin==0.55.0
+pyworld==0.3.5
+sherpa-onnx==2.0.3

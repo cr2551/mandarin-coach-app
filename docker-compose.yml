@@ -1,0 +1,13 @@
+# docker compose up --build     then open http://localhost:8000
+services:
+  coach:
+    build: .
+    image: mandarin-coach
+    ports:
+      # Published on the host's loopback only: the app has no authentication, and browsers only allow the
+      # microphone on http://localhost (or https) anyway.
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+    # To try a different checkpoint without rebuilding, mount it over the baked-in one:
+    # volumes:
+    #   - ./head.pt:/app/head.pt:ro

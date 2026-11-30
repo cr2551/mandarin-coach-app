@@ -17,3 +17,6 @@ Thumbs.db
 # Assistant handoff notes
 CLAUDE.md
 .claude/
+
+# Downloaded TTS model (python fetch_tts_model.py)
+models/

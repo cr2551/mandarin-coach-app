@@ -1,0 +1,22 @@
+2494 utterances; dropped: {'canonical not in vocab': 85}
+
+== LATIC, 2494 utterances, 60530 canonical units, 1359 annotated errors (2.2%)
+PER model vs actual     27.06%  (recognition of what learners said)
+PER model vs canonical  29.23%  (lower than the line above => leans to the prompt)
+PER actual vs canonical  4.30%
+precision 0.078  recall 0.932  F1 0.143  FRR 0.255  FAR 0.068  diag.acc 0.638
+TA FR FA CD DE: 44102 15069 93 808 458
+
+per speaker (P / R / F1 / FRR / PER vs actual):
+  0010: 0.117 / 0.880 / 0.207 / 0.133 / 14.8%   (292 errors)
+  0011: 0.077 / 0.957 / 0.142 / 0.275 / 29.9%   (352 errors)
+  0012: 0.102 / 0.961 / 0.185 / 0.277 / 28.7%   (486 errors)
+  0013: 0.039 / 0.895 / 0.075 / 0.329 / 34.2%   (229 errors)
+
+by annotated error type:
+  deletion n=  285  recall 0.884  autocorrected 33  correctly diagnosed 175
+  sound    n=  876  recall 0.975  autocorrected 22  correctly diagnosed 540
+  tone     n=  198  recall 0.808  autocorrected 38  correctly diagnosed 93
+false rejections by kind of reported deviation: {'tone': 8710, 'sound': 6077, 'deletion': 282}
+
+wrote C:\Users\carlo\Documents\GitHub\cr2551\mandarin_coach_app\results\latic_metrics.json

@@ -111,6 +111,20 @@ def f0_features(wav, n_frames, sr=SR, f0_floor=60.0, f0_ceil=500.0):
     return np.stack([z, voiced.astype(np.float32), d], axis=1)
 
 
+def f0_hz(wav, sr=SR, f0_floor=60.0, f0_ceil=500.0):
+    """Raw F0 in Hz every 20 ms (frame i is at i * 0.02 s; 0 = unvoiced), for display only.
+    Same tracker and settings as f0_features, but not normalised and not cut to the HuBERT frame count.
+    The page converts it to semitones relative to the speaker's median, which (unlike the z-score the model
+    sees) keeps the pitch *range*, so a flat-sounding learner still looks flat next to the reference."""
+    x = wav.astype(np.float64)
+    f0, t = pw.dio(x, sr, f0_floor=f0_floor, f0_ceil=f0_ceil, frame_period=20.0)
+    return pw.stonemask(x, f0, t, sr)
+
+
+def f0_hz_list(f0):
+    return [round(float(v), 1) if v > 0 else None for v in f0]
+
+
 # ------------------------------------------------------------------ the trained head (notebook section 5)
 class ConvBLSTMHead(nn.Module):
     def __init__(self, V, n_pitch=0, conv=384, lstm=256, layers=2, dropout=0.2):
@@ -172,6 +186,126 @@ def align(ref, hyp):
     return D[n][m], ops[::-1]
 
 
+# ------------------------------------------------------------------ syllable timing (CTC forced alignment)
+HEAD_SEC = 2 * HOP / SR          # the head's conv has stride 2 -> one output frame every 40 ms
+HEAD_OFFSET = 0.0125             # HuBERT frame k is centred at 0.02k + 0.0125 s (400-sample window, 320 hop)
+
+
+def ctc_forced_align(lp, targets, blank=0):
+    """Viterbi over CTC log-probs [T, V], restricted to paths that spell exactly `targets` (ids, no blanks).
+    The path walks the extended sequence  _ t1 _ t2 _ ... tL _  : at each frame it may stay, step +1, or skip a
+    blank (+2) when the two non-blank labels differ (a blank is REQUIRED between identical labels, e.g. a1 _ a1).
+    Returns [(first_frame, last_frame)] per target, or None if T is too short to fit them all."""
+    T, L = lp.shape[0], len(targets)
+    ext = np.full(2 * L + 1, blank, dtype=np.int64)
+    ext[1::2] = targets
+    S = len(ext)
+    NEG = -1e30
+    can_skip = np.zeros(S, dtype=bool)
+    can_skip[2:] = (ext[2:] != blank) & (ext[2:] != ext[:-2])
+    emit = lp[:, ext]                                   # [T, S]
+    dp = np.full(S, NEG)
+    dp[0] = emit[0, 0]
+    if S > 1:
+        dp[1] = emit[0, 1]
+    back = np.zeros((T, S), dtype=np.int8)              # 0 = stay, 1 = from s-1, 2 = from s-2
+    for t in range(1, T):
+        one = np.concatenate(([NEG], dp[:-1]))
+        two = np.where(can_skip, np.concatenate(([NEG, NEG], dp[:-2])), NEG)
+        cand = np.stack([dp, one, two])
+        back[t] = cand.argmax(0)
+        dp = cand.max(0) + emit[t]
+    ends = [S - 1, S - 2] if S > 1 else [S - 1]
+    s = max(ends, key=lambda k: dp[k])
+    if dp[s] < NEG / 2:
+        return None
+    states = np.empty(T, dtype=np.int64)
+    for t in range(T - 1, -1, -1):
+        states[t] = s
+        s -= back[t, s]
+    spans = []
+    for k in range(L):
+        frames = np.nonzero(states == 2 * k + 1)[0]
+        spans.append((int(frames[0]), int(frames[-1])))
+    return spans
+
+
+def _cut_before(t_prev, t_next, voiced, fps=0.02):
+    """Boundary between two syllables whose spikes are at t_prev (last unit of the earlier one) and t_next (first unit
+    of the later one). A vowel's spike comes EARLY in the vowel (a long tone-3 vowel continues well past it), so
+    "halfway between spikes" cuts vowels short. Instead, if the pitch track has an unvoiced stretch in between
+    (a consonant closure such as m/b/t, or a pause), cut where that stretch STARTS; otherwise cut just before the
+    next syllable's first spike."""
+    fallback = max(t_prev + 0.04, t_next - 0.04)
+    if voiced is None:
+        return fallback
+    lo, hi = int(np.ceil((t_prev + 0.04) / fps)), int(np.floor((t_next + 0.02) / fps))
+    unv = [i for i in range(max(lo, 0), min(hi, len(voiced) - 1) + 1) if not voiced[i]]
+    if not unv:
+        return fallback
+    end = unv[-1]
+    start = end
+    while start - 1 >= max(lo, 0) and not voiced[start - 1]:
+        start -= 1
+    if start == max(lo, 0) and start > 0 and not voiced[start - 1]:
+        # unvoiced since before the window (e.g. a creaky tone-3 vowel the pitch tracker lost, followed by an
+        # unvoiced consonant): there is no voiced->unvoiced change to snap to, so don't guess from voicing
+        return fallback
+    # a long unvoiced run is a pause (+ consonant): give the pause to the earlier syllable, keep <=120 ms for the onset
+    return max(start * fps, (end + 1) * fps - 0.12)
+
+
+def syllable_segments(lp, syllables, vocab, duration, voiced=None):
+    """Where each expected syllable is in the audio, from the head's log-probs [T', V] at 25 Hz.
+    CTC is "spiky": a unit usually occupies 1-2 frames with blanks around it, so the alignment gives each unit a
+    POSITION, not edges. The edges come from _cut_before (snapping to unvoiced stretches when `voiced`, a 20 ms
+    voicing track from the pitch tracker, is given); the last syllable ends where its voicing ends. Approximate.
+    `evidence` = how strongly the model saw this syllable's sounds at those frames, tone ignored (so a wrong tone still
+    counts as present). Low evidence or a very short segment usually means the syllable was skipped or garbled, and
+    the alignment just squeezed it in somewhere: those are marked reliable=False."""
+    idx = {u: i for i, u in enumerate(vocab)}
+    units, owner = [], []
+    for k, (ch, ini, fin) in enumerate(syllables):
+        for u in ([ini] if ini else []) + [fin]:
+            if u not in idx:
+                return None
+            units.append(idx[u]); owner.append(k)
+    spans = ctc_forced_align(lp, units)
+    if spans is None:
+        return None
+    probs = np.exp(lp)
+    same_sound = {}                                     # unit id -> ids of the same sound in any tone
+    for u in set(units):
+        base = strip_tone(vocab[u])
+        same_sound[u] = [i for i, v in enumerate(vocab) if i and strip_tone(v) == base]
+    n = len(syllables)
+    first = [min(spans[j][0] for j in range(len(units)) if owner[j] == k) for k in range(n)]
+    last = [max(spans[j][1] for j in range(len(units)) if owner[j] == k) for k in range(n)]
+    ev = [1.0] * n
+    for j, u in enumerate(units):
+        a, b = spans[j]
+        e = float(probs[a:b + 1][:, same_sound[u]].sum(1).max())
+        ev[owner[j]] = min(ev[owner[j]], e)
+    centre = lambda f: f * HEAD_SEC + HEAD_OFFSET
+    cuts = [max(0.0, centre(first[0]) - 0.10)]
+    cuts += [_cut_before(centre(last[k]), centre(first[k + 1]), voiced) for k in range(n - 1)]
+    end = centre(last[-1]) + 0.12
+    if voiced is not None:                              # follow the last vowel's voicing (up to 350 ms past its spike)
+        i = int(round(centre(last[-1]) / 0.02))
+        if 0 <= i < len(voiced) and voiced[i]:
+            j = i
+            while j + 1 < len(voiced) and voiced[j + 1] and (j + 1) * 0.02 < centre(last[-1]) + 0.35:
+                j += 1
+            end = (j + 1) * 0.02
+    cuts += [min(duration, max(end, cuts[-1] + 0.04))]
+    out = []
+    for k, (ch, ini, fin) in enumerate(syllables):
+        start, end = cuts[k], cuts[k + 1]
+        out.append(dict(char=ch, pinyin=ini + fin, start=round(start, 3), end=round(end, 3),
+                        evidence=round(ev[k], 3), reliable=bool(ev[k] >= 0.1 and end - start >= 0.08)))
+    return out
+
+
 # ------------------------------------------------------------------ the Coach
 class Coach:
     """Loads head.pt + the frozen HuBERT once; analyze() turns (16 kHz audio, expected sentence) into feedback."""
@@ -208,7 +342,8 @@ class Coach:
         inp = np.concatenate([feats, f0], axis=1) if self.use_pitch else feats
         inp = torch.from_numpy(inp)[None].to(self.device)
         lp, ol = self.head(inp, torch.tensor([T], device=self.device))
-        return [self.vocab[k] for k in greedy_decode(lp, ol)[0]], f0
+        heard = [self.vocab[k] for k in greedy_decode(lp, ol)[0]]
+        return heard, f0, lp[0, : int(ol[0])].float().cpu().numpy()
 
     # -- expected vs heard -------------------------------------------------------------------
     @staticmethod
@@ -246,15 +381,17 @@ class Coach:
     def analyze(self, wav, text=None):
         """Main entry point. wav: 16 kHz mono float32. text: expected sentence or None."""
         with self._lock:
-            heard, f0 = self.hear(wav)
+            heard, f0, lp = self.hear(wav)
         res = dict(heard_units=heard, heard_syllables=units_to_syllables(heard),
                    f0=[round(float(z), 3) if v > 0 else None for z, v in zip(f0[:, 0], f0[:, 1])],
-                   voiced_fraction=float(f0[:, 1].mean()) if len(f0) else 0.0)
+                   voiced_fraction=float(f0[:, 1].mean()) if len(f0) else 0.0,
+                   f0_hz=f0_hz_list(hz := f0_hz(wav)), frame_sec=HOP / SR)
         if text:
             syl = text_to_syllables(text)
             if syl is None:
                 raise ValueError("The sentence must contain only Chinese characters (punctuation and spaces are fine).")
             chars, extras = self.compare(syl, heard)
             res.update(chars=chars, extras=extras,
+                       segments=syllable_segments(lp, syl, self.vocab, len(wav) / SR, voiced=hz > 0),
                        counts={k: sum(c["status"] == k for c in chars) for k in ("ok", "tone", "sound", "missing")})
         return res

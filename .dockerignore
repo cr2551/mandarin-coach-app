@@ -1,0 +1,32 @@
+# Keep the build context small: only what the image needs (see the COPY lines in the Dockerfile).
+.git
+.gitignore
+.claude
+.vscode
+.idea
+.pytest_cache
+__pycache__
+**/__pycache__
+*.py[cod]
+.venv
+venv
+.env
+
+# fetched inside the image at build time
+models
+
+# training / evaluation material, not needed to serve the app
+*.ipynb
+results
+results-*
+tests
+eval_latic.py
+check_phrases.py
+scratchpad.py
+design_choices.md
+CLAUDE.md
+
+# Docker files themselves
+Dockerfile
+docker-compose.yml
+.dockerignore

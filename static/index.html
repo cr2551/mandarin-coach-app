@@ -12,6 +12,9 @@
   .note { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 8px 12px; font-size: .9rem; }
   label { display: block; margin: 16px 0 4px; font-weight: 600; font-size: .9rem; }
   #text { width: 100%; box-sizing: border-box; font-size: 1.4rem; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; }
+  #phrase { width: 100%; margin-top: 8px; padding: 7px 10px; font-size: 1rem; border: 1px solid #cbd5e1; border-radius: 8px;
+            background: #fff; color: #1f2937; }
+  .english { margin: 6px 2px 0; color: #374151; font-style: italic; }
   .presets button { margin: 6px 6px 0 0; padding: 4px 10px; border: 1px solid #cbd5e1; background: #fff; border-radius: 999px; cursor: pointer; }
   #mic { display: block; width: 100%; margin-top: 20px; padding: 18px; font-size: 1.1rem; border: 0; border-radius: 12px;
          color: #fff; background: #2563eb; cursor: pointer; }
@@ -31,7 +34,46 @@
   .mono { font-family: ui-monospace, monospace; font-size: 1.1rem; } .muted { color: #6b7280; font-size: .85rem; }
   .sum { margin: 0 0 6px; } canvas { width: 100%; max-width: 700px; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; }
   details { margin-top: 12px; font-size: .9rem; }
+  .listen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  .listen button, .listen select { padding: 6px 12px; border: 1px solid #cbd5e1; background: #fff; border-radius: 8px; font-size: .95rem; }
+  .listen button { cursor: pointer; } .listen button:disabled { cursor: default; opacity: .5; }
+  .card.speakable { cursor: pointer; } .card.speakable:hover { border-color: #2563eb; }
+  .card.speaking { outline: 3px solid #2563eb; }
+  .pp { margin-top: 10px; }
+  .pp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .pp-title { font-weight: 600; font-size: .9rem; }
+  .pp-bar button { padding: 4px 12px; border: 2px solid var(--c); background: #fff; color: #1f2937; border-radius: 999px;
+                   cursor: pointer; font-size: .9rem; }
+  .pp-bar button.on { background: var(--c); color: #fff; }
+  .pp-time { font-family: ui-monospace, monospace; font-size: .85rem; color: #6b7280; margin-left: auto; }
+  .pp canvas { display: block; width: 100%; cursor: ew-resize; touch-action: none; }
+  .pp canvas:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+  .syl-wrap { overflow-x: auto; margin-top: 10px; }
+  table.syl { border-collapse: collapse; font-size: .9rem; width: 100%; }
+  table.syl th, table.syl td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #e5e7eb; white-space: nowrap; }
+  table.syl th { font-size: .8rem; color: #6b7280; font-weight: 600; }
+  table.syl .syl-ch { font-size: 1.05rem; }
+  table.syl .st-tone { color: #c2410c; } table.syl .st-sound, table.syl .st-missing { color: #b91c1c; }
+  table.syl button { margin-right: 4px; padding: 2px 8px; border: 2px solid var(--c); background: #fff; color: #1f2937;
+                     border-radius: 999px; cursor: pointer; font-size: .8rem; }
+  .swatch { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: middle; margin: 0 4px 0 8px; }
   .legend span { padding: 1px 8px; border-radius: 6px; margin-right: 6px; font-size: .8rem; }
+  .tabs { display: flex; gap: 6px; margin: 14px 0 4px; border-bottom: 2px solid #e5e7eb; }
+  .tabs button { padding: 8px 16px; border: 0; background: none; font-size: 1rem; cursor: pointer; color: #6b7280;
+                 border-bottom: 3px solid transparent; margin-bottom: -2px; }
+  .tabs button[aria-selected="true"] { color: #1f2937; font-weight: 600; border-bottom-color: #2563eb; }
+  .prog-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+  .prog-actions button { padding: 5px 12px; border: 1px solid #cbd5e1; background: #fff; border-radius: 8px; cursor: pointer; }
+  .kpis { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0; }
+  .kpi { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 8px 14px; min-width: 110px; }
+  .kpi b { display: block; font-size: 1.4rem; } .kpi span { font-size: .8rem; color: #6b7280; }
+  table.syl td.num, table.syl th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  table.syl tr.pick { cursor: pointer; } table.syl tr.pick:hover { background: #f1f5f9; }
+  table.syl tr.pick.on { background: #eff6ff; }
+  .bar { display: inline-block; height: 8px; border-radius: 4px; background: #e5e7eb; width: 60px; vertical-align: middle; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: #dc2626; }
+  #prog-chart svg { width: 100%; height: auto; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; }
+  .chart-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: .85rem; margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -40,8 +82,17 @@
   <p class="note">Experimental. The model was trained only on native, studio-quality speech and has <b>not</b> been validated on
      learner speech yet, so treat its verdicts as hypotheses to check, not as ground truth.</p>
 
+  <nav class="tabs" role="tablist">
+    <button role="tab" id="tab-practice" aria-selected="true" aria-controls="view-practice">Practice</button>
+    <button role="tab" id="tab-progress" aria-selected="false" aria-controls="view-progress">Progress</button>
+  </nav>
+
+  <section id="view-practice" role="tabpanel" aria-labelledby="tab-practice">
+
   <label for="text">Sentence you will read (Chinese characters; leave empty to just see what the model hears)</label>
   <input id="text" value="我喜欢听音乐" lang="zh" autocomplete="off">
+  <p id="english" class="english" hidden></p>
+  <select id="phrase" aria-label="Choose a practice phrase"></select>
   <div class="presets">
     <button data-sentence="妈麻马骂吗">妈麻马骂吗 (all 5 tones)</button>
     <button data-sentence="我喜欢听音乐">我喜欢听音乐</button>
@@ -50,6 +101,17 @@
   </div>
   <label>Expected pronunciation <span class="muted">(tone digits: 1 high-flat, 2 rising, 3 dipping, 4 falling, 5 neutral; tone sandhi already applied)</span></label>
   <div id="expected" class="cards"></div>
+  <div class="listen">
+    <button id="listen" disabled>🔊 Listen</button>
+    <select id="rate" title="Playback speed for every player on the page (pitch is kept)">
+      <option value="0.5">Very slow</option>
+      <option value="0.75">Slow</option>
+      <option value="1" selected>Normal</option>
+    </select>
+    <select id="voice" title="Chinese voice (provided by your browser / OS)" hidden></select>
+    <span id="tts-note" class="muted"></span>
+  </div>
+  <div id="ref-player"></div>
 
   <button id="mic" class="idle">🎤  Click to start recording</button>
   <div class="meter"><div id="level"></div></div>
@@ -70,8 +132,32 @@
     <span style="background:#dcfce7">correct</span><span style="background:#ffedd5">wrong tone</span>
     <span style="background:#fee2e2">wrong sound</span><span style="background:#e5e7eb">not heard</span></div>
   <div id="result"></div>
+  </section>
+
+  <section id="view-progress" role="tabpanel" aria-labelledby="tab-progress" hidden>
+    <p class="muted">Every analysed recording with a target sentence is saved in <b>this browser only</b> (localStorage;
+      nothing is stored on the server). Rates are how often the model's verdict matched the target, so they inherit
+      the model's untested accuracy on learner speech.</p>
+    <div id="prog-kpis" class="kpis"></div>
+    <h2>Progress per syllable (correct rate)</h2>
+    <div id="prog-chart"></div>
+    <h2>Error rate per syllable</h2>
+    <p class="muted">Click rows to add or remove them from the chart (up to 5). Syllables use the expected toned pinyin,
+      tone sandhi applied (你 in 你好 is ni2).</p>
+    <div class="syl-wrap" id="prog-syl"></div>
+    <h2>Phrases practiced</h2>
+    <div class="syl-wrap" id="prog-phrases"></div>
+    <div class="prog-actions">
+      <button id="prog-export" type="button">Download history (JSON)</button>
+      <button id="prog-clear" type="button">Clear history</button>
+    </div>
+  </section>
 </main>
 <script src="/wav.js"></script>
+<script src="/phrases.js"></script>
+<script src="/tts.js"></script>
+<script src="/pitch.js"></script>
+<script src="/progress.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>
