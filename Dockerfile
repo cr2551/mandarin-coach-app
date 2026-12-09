@@ -5,7 +5,7 @@
 #
 # Or simply:  docker compose up --build
 #
-# The image is self-contained: head.pt (copied from the build context), the Chinese HuBERT weights and the
+# The image is self-contained: head.pt (from the build context, or downloaded from Google Drive if absent), the Chinese HuBERT weights and the
 # offline reference voice are all baked in at build time, so the container needs no network at runtime.
 
 ARG PYTHON_VERSION=3.12
@@ -33,10 +33,15 @@ RUN pip install --index-url https://download.pytorch.org/whl/cpu -c /tmp/constra
 # ---------------------------------------------------------------------------------------------------------------
 FROM builder AS models
 ENV HF_HOME=/opt/hf TTS_DIR=/opt/models/tts
+# Our trained head: used from the build context if head.pt is there, otherwise downloaded from Google Drive with gdown
+# (head.pt is git-ignored, so a fresh clone won't have it). The [t] glob makes the COPY succeed either way: a wildcard
+# that matches nothing is allowed as long as another source (fetch_head.py) exists.
+WORKDIR /opt/head
+COPY fetch_head.py head.p[t] ./
+RUN python fetch_head.py /opt/head/head.pt
 # The HuBERT name is read from head.pt, so the downloaded encoder always matches the checkpoint.
-COPY head.pt /tmp/head.pt
 RUN python -c "import torch; from transformers import HubertModel, Wav2Vec2FeatureExtractor as FE; \
-name = torch.load('/tmp/head.pt', map_location='cpu', weights_only=True)['hubert']; \
+name = torch.load('/opt/head/head.pt', map_location='cpu', weights_only=True)['hubert']; \
 FE.from_pretrained(name); HubertModel.from_pretrained(name); print('cached', name)"
 COPY fetch_tts_model.py /tmp/
 RUN python /tmp/fetch_tts_model.py
@@ -71,7 +76,8 @@ COPY --from=models  /opt/hf /opt/hf
 COPY --from=models  /opt/models /opt/models
 
 WORKDIR /app
-COPY --chown=coach:coach server.py coach.py speaker.py head.pt ./
+COPY --chown=coach:coach server.py coach.py speaker.py fetch_head.py ./
+COPY --chown=coach:coach --from=models /opt/head/head.pt ./head.pt
 COPY --chown=coach:coach static ./static
 
 USER coach

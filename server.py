@@ -1,7 +1,7 @@
 """FastAPI server for the Mandarin pronunciation coach test app.
 
 Run:   python server.py            (then open http://localhost:8000)
-Env:   HEAD_PATH=/path/to/head.pt  (default: ./head.pt next to this file)
+Env:   HEAD_PATH=/path/to/head.pt  (default: ./head.pt next to this file; downloaded from Google Drive if missing)
        PORT=8000, HOST=127.0.0.1   (keep HOST local: there is no authentication. The Docker image sets
                                     HOST=0.0.0.0 inside the container and publishes the port on 127.0.0.1 only)
 """
@@ -20,6 +20,7 @@ from starlette.concurrency import run_in_threadpool
 
 import coach as C
 import speaker as S
+from fetch_head import ensure_head
 
 HERE = Path(__file__).parent
 HEAD_PATH = Path(os.environ.get("HEAD_PATH", HERE / "head.pt"))
@@ -28,10 +29,7 @@ state = {}
 
 @asynccontextmanager
 async def lifespan(app):
-    if not HEAD_PATH.exists():
-        raise SystemExit(f"\nCannot find the trained head at {HEAD_PATH}.\n"
-                         "Copy head.pt from your Google Drive folder (csc4343_mandarin_mdd) next to server.py, "
-                         "or set the HEAD_PATH environment variable.\n")
+    ensure_head(HEAD_PATH)               # downloads head.pt from Google Drive if it is missing
     t0 = time.time()
     print(f"Loading {HEAD_PATH} and the Chinese HuBERT (the first run downloads ~380 MB)...", flush=True)
     state["coach"] = C.Coach(HEAD_PATH)
@@ -159,8 +157,5 @@ async def pitch(request: Request):
 app.mount("/", StaticFiles(directory=HERE / "static", html=True), name="static")
 
 if __name__ == "__main__":
-    if not HEAD_PATH.exists():           # fail early with a plain message instead of a stack trace
-        raise SystemExit(f"Cannot find the trained head at {HEAD_PATH}.\n"
-                         "Copy head.pt from your Google Drive folder (csc4343_mandarin_mdd) next to server.py, "
-                         "or set the HEAD_PATH environment variable.")
+    ensure_head(HEAD_PATH)               # fetch or fail early with a plain message, before uvicorn starts
     uvicorn.run(app, host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", "8000")))

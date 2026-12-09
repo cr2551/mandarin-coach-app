@@ -11,3 +11,4 @@ transformers==5.24.1
 pypinyin==0.55.0
 pyworld==0.3.5
 sherpa-onnx==2.0.3
+gdown==6.5.2

@@ -5,7 +5,9 @@ and the page shows, per character, whether the model heard the expected sound an
 
 ## Run it with Docker (recommended)
 
-Needs Docker (Docker Desktop on Windows/macOS) and `head.pt` in this folder (next to `server.py`).
+Needs Docker (Docker Desktop on Windows/macOS) and internet access during the build. The trained head `head.pt` is not
+in the repository: if it isn't in this folder, the build downloads it from Google Drive with `gdown`
+(`fetch_head.py`). If it is there, that local copy is used.
 
 ```
 docker compose up --build
@@ -34,8 +36,8 @@ To try another checkpoint without rebuilding, mount it: `-v "$PWD/head.pt:/app/h
 
 ## Run it without Docker
 
-1. Copy `head.pt` from your Google Drive folder `csc4343_mandarin_mdd` into this folder (next to `server.py`).
-   (Or point `HEAD_PATH` at it.)
+1. Nothing to copy: if `head.pt` is missing next to `server.py` (or at `HEAD_PATH`), the server downloads it from
+   Google Drive on first start. To fetch it ahead of time: `python fetch_head.py`.
 2. Python 3.10+; in a fresh virtual environment:
    ```
    pip install -r requirements.txt
